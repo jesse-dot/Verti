@@ -1,0 +1,23 @@
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Serve transcoded clips & thumbnails directly from the FastAPI backend.
+	handle /media/* {
+		reverse_proxy backend:8000
+	}
+
+	# Strip /api prefix and forward API calls to FastAPI.
+	handle_path /api/* {
+		request_body {
+			max_size 210MB
+		}
+		reverse_proxy backend:8000
+	}
+
+	# Serve the Flutter Web SPA for all other routes.
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}

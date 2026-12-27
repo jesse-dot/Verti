@@ -1,0 +1,17 @@
+.git
+.github
+.dart_tool
+.idea
+.vscode
+build/
+backend/data/
+backend/.pytest_cache/
+**/__pycache__/
+*.pyc
+android/
+ios/
+linux/
+macos/
+windows/
+test/
+.env

@@ -1,0 +1,26 @@
+# Multi-arch (amd64 + arm64 / Raspberry Pi) Flutter Web build + Caddy reverse proxy.
+FROM ghcr.io/cirruslabs/flutter:stable AS builder
+
+ARG VERTI_API_BASE_URL=""
+
+WORKDIR /app
+
+COPY pubspec.yaml pubspec.lock ./
+RUN flutter pub get
+
+COPY analysis_options.yaml ./
+COPY lib ./lib
+COPY web ./web
+
+RUN if [ -n "$VERTI_API_BASE_URL" ]; then \
+      flutter build web --release --dart-define="VERTI_API_BASE_URL=${VERTI_API_BASE_URL}"; \
+    else \
+      flutter build web --release; \
+    fi
+
+FROM caddy:2-alpine
+
+COPY --from=builder /app/build/web /srv/web
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+
+EXPOSE 80 443
