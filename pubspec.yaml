@@ -39,6 +39,7 @@ dependencies:
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
   http: ^1.7.0
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

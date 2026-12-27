@@ -37,6 +37,32 @@ CREATE TABLE IF NOT EXISTS events (
     FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    bio TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_badges (
+    user_id TEXT NOT NULL,
+    badge_id TEXT NOT NULL,
+    awarded_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, badge_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_videos_published_at
     ON videos(published_at DESC, id ASC);
 
@@ -74,6 +100,13 @@ class Database:
     def init_schema(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            # Migration: older databases lack videos.owner_id.
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(videos)")}
+            if "owner_id" not in cols:
+                conn.execute("ALTER TABLE videos ADD COLUMN owner_id TEXT")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_videos_owner ON videos(owner_id)"
+            )
 
     def insert_video(
         self,
@@ -93,6 +126,7 @@ class Database:
         rewatch_ratio: float = 0.0,
         status: str = "ready",
         published_at: str | None = None,
+        owner_id: str | None = None,
     ) -> dict[str, Any]:
         timestamp = published_at or utc_now_iso()
         topics_list = list(topics or [])
@@ -126,6 +160,10 @@ class Database:
                     timestamp,
                 ),
             )
+            if owner_id is not None:
+                conn.execute(
+                    "UPDATE videos SET owner_id = ? WHERE id = ?", (owner_id, video_id)
+                )
         row = self.get_video_raw(video_id)
         assert row is not None
         return row
@@ -187,6 +225,7 @@ class Database:
         cursor: str | None = None,
         limit: int = 10,
         base_url: str | None = None,
+        owner_id: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         offset = 0
         if cursor is not None and cursor != "":
@@ -198,13 +237,23 @@ class Database:
                 return [], None
 
         with self.connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT * FROM videos
-                WHERE status = 'ready'
-                ORDER BY published_at DESC, id ASC
-                """
-            ).fetchall()
+            if owner_id is None:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM videos
+                    WHERE status = 'ready'
+                    ORDER BY published_at DESC, id ASC
+                    """
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM videos
+                    WHERE status = 'ready' AND owner_id = ?
+                    ORDER BY published_at DESC, id ASC
+                    """,
+                    (owner_id,),
+                ).fetchall()
 
         filtered: list[dict[str, Any]] = []
         topic_filter = topic.strip() if topic else None

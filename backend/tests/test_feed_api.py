@@ -211,14 +211,18 @@ def test_post_videos_upload_runs_stubbed_pipeline_and_rodeo_scorer(
     )
 
     with TestClient(app) as client:
+        reg = client.post(
+            "/auth/register", json={"username": "uploader", "password": "password123"}
+        )
+        auth = {"Authorization": f"Bearer {reg.json()['token']}"}
         # 1. Upload a rodeo clip -> should invoke stubbed transcoder AND rodeo scorer.
         rodeo_resp = client.post(
             "/videos/upload",
             data={
-                "author": "bull_arena",
                 "caption": "Mechanical bull high torque spin",
                 "topics": "rodeo, gaming",
             },
+            headers=auth,
             files={"file": ("ride.mp4", b"raw-upload-bytes", "video/mp4")},
         )
         assert rodeo_resp.status_code == 202
@@ -255,10 +259,10 @@ def test_post_videos_upload_runs_stubbed_pipeline_and_rodeo_scorer(
         vr_resp = client.post(
             "/videos/upload",
             data={
-                "author": "vr_builder",
                 "caption": "OpenXR hand tracking demo",
                 "topics": '["vr"]',
             },
+            headers=auth,
             files={"file": ("vr_demo.mp4", b"raw-vr-bytes", "video/mp4")},
         )
         assert vr_resp.status_code == 202

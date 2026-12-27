@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from .db import Database
 from .media_pipeline import MediaPipeline, RodeoScorerFn, TranscodeFn
 from .routes.feed import router as feed_router
+from .routes.users import router as users_router
 
 BACKEND_DIR = Path(__file__).resolve().parent
 DEFAULT_DATA_DIR = BACKEND_DIR / "data"
@@ -95,6 +96,7 @@ def create_app(
         return {"status": "ok"}
 
     application.include_router(feed_router)
+    application.include_router(users_router)
     return application
 
 

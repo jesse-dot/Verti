@@ -3,12 +3,16 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEve
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/account_controller.dart';
 import '../data/feed_ranker.dart';
 import '../data/feed_repository.dart';
 import '../data/http_feed_repository.dart';
 import '../data/player_pool.dart';
 import '../models/feed_topic.dart';
 import '../models/video_item.dart';
+import 'auth_screen.dart';
+import 'profile_screen.dart';
+import 'upload_screen.dart';
 import 'widgets/video_card.dart';
 
 /// Main vertical short-form video feed screen.
@@ -24,6 +28,7 @@ class FeedScreen extends StatefulWidget {
     this.playerPool,
     this.topics,
     this.ranker = const FeedRanker(),
+    this.accounts,
   });
 
   static const double desktopBreakpoint = 600.0;
@@ -33,6 +38,10 @@ class FeedScreen extends StatefulWidget {
   final PlayerPool? playerPool;
   final List<FeedTopic>? topics;
   final FeedRanker ranker;
+
+  /// Optional accounts controller; when set, sign-in/profile/upload actions
+  /// are shown next to the active profile badge.
+  final AccountController? accounts;
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
@@ -358,6 +367,45 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
+  Widget _badgeRow() {
+    final AccountController? accounts = widget.accounts;
+    return Row(
+      mainAxisSize: MainAxisSize.max,
+      children: <Widget>[
+        _ProfileBadge(label: _selectedTopic.profile.label),
+        const Spacer(),
+        if (accounts != null)
+          _AccountActions(
+            controller: accounts,
+            onSignIn: _openAuth,
+            onProfile: _openProfile,
+            onUpload: _openUpload,
+          ),
+      ],
+    );
+  }
+
+  Future<void> _openAuth() async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+      builder: (_) => AuthScreen(controller: widget.accounts!),
+    ));
+  }
+
+  Future<void> _openProfile() async {
+    final String? name = widget.accounts!.user?.username;
+    if (name == null) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) =>
+          ProfileScreen(controller: widget.accounts!, username: name),
+    ));
+  }
+
+  Future<void> _openUpload() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) => UploadScreen(controller: widget.accounts!),
+    ));
+  }
+
   Widget _buildMobileLayout(Widget feed) {
     return Stack(
       fit: StackFit.expand,
@@ -407,7 +455,7 @@ class _FeedScreenState extends State<FeedScreen> {
                     const SizedBox(height: 8),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: _ProfileBadge(label: _selectedTopic.profile.label),
+                      child: _badgeRow(),
                     ),
                   ],
                 ),
@@ -433,7 +481,7 @@ class _FeedScreenState extends State<FeedScreen> {
             padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
             child: Column(
               children: <Widget>[
-                _ProfileBadge(label: _selectedTopic.profile.label),
+                _badgeRow(),
                 const SizedBox(height: 12),
                 Expanded(
                   child: Center(
@@ -676,6 +724,54 @@ class _ProfileBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AccountActions extends StatelessWidget {
+  const _AccountActions({
+    required this.controller,
+    required this.onSignIn,
+    required this.onProfile,
+    required this.onUpload,
+  });
+
+  final AccountController controller;
+  final VoidCallback onSignIn;
+  final VoidCallback onProfile;
+  final VoidCallback onUpload;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, Widget? _) {
+        if (!controller.isSignedIn) {
+          return TextButton.icon(
+            key: const Key('feed_sign_in'),
+            onPressed: onSignIn,
+            icon: const Icon(Icons.person_outline),
+            label: const Text('Sign in'),
+          );
+        }
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            IconButton(
+              key: const Key('feed_upload'),
+              tooltip: 'Upload',
+              onPressed: onUpload,
+              icon: const Icon(Icons.add_box_outlined),
+            ),
+            IconButton(
+              key: const Key('feed_profile'),
+              tooltip: 'Profile',
+              onPressed: onProfile,
+              icon: const Icon(Icons.account_circle),
+            ),
+          ],
+        );
+      },
     );
   }
 }

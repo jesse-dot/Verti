@@ -2,12 +2,13 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'data/account_controller.dart';
 import 'screens/feed_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  runApp(const VertiApp());
+  runApp(VertiApp(accounts: AccountController.fromEnvironment()));
 }
 
 class _VertiScrollBehavior extends MaterialScrollBehavior {
@@ -25,7 +26,9 @@ class _VertiScrollBehavior extends MaterialScrollBehavior {
 
 /// Root application widget configured with a dark Material 3 theme.
 class VertiApp extends StatelessWidget {
-  const VertiApp({super.key});
+  const VertiApp({super.key, this.accounts});
+
+  final AccountController? accounts;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +46,7 @@ class VertiApp extends StatelessWidget {
           surface: Colors.black,
         ),
       ),
-      home: const FeedScreen(),
+      home: FeedScreen(accounts: accounts),
     );
   }
 }

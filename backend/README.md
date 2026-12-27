@@ -42,3 +42,23 @@ If `VERTI_API_BASE_URL` is omitted, the Flutter app falls back to `MockFeedRepos
 ```bash
 pytest backend/tests
 ```
+
+## Accounts, profiles, badges (auth)
+
+Authenticated endpoints use `Authorization: Bearer <token>` (tokens are returned by register/login, stored hashed, 30-day expiry; passwords use PBKDF2-HMAC-SHA256).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/auth/register` | `{username, password, display_name?}` → 201 `{token, user}`; 409 duplicate, 422 invalid |
+| POST | `/auth/login` | `{username, password}` → `{token, user}`; 401 on bad credentials |
+| POST | `/auth/logout` | 204, revokes the presented token |
+| GET / PATCH | `/users/me` | PATCH `{display_name?, bio?}` |
+| GET | `/users/{username}` | public profile: stats + badges |
+| GET | `/users/{username}/videos?cursor=&limit=` | cursor-paginated clips (same shape as `/feed`) |
+| GET | `/badges` | badge catalog |
+| POST | `/videos/upload` | **requires auth**; multipart `file`, `caption`, `topics`; author = signed-in user; 400 empty, 413 >200MB, 415 non-video |
+| GET | `/videos/{id}` | processing status (`processing`/`ready`/`failed`) |
+
+Badges: `welcome`, `first_upload`, `creator_10`, `rodeo_rider`, `crowd_favorite` (10 likes), `saved_gem` (5 saves). Awards are idempotent. Existing databases are migrated automatically (`videos.owner_id`).
+
+Run tests: `pytest backend/tests`.
