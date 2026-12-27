@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -9,6 +10,19 @@ void main() {
   runApp(const VertiApp());
 }
 
+class _VertiScrollBehavior extends MaterialScrollBehavior {
+  const _VertiScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const <PointerDeviceKind>{
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+      };
+}
+
 /// Root application widget configured with a dark Material 3 theme.
 class VertiApp extends StatelessWidget {
   const VertiApp({super.key});
@@ -18,6 +32,7 @@ class VertiApp extends StatelessWidget {
     return MaterialApp(
       title: 'Verti',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _VertiScrollBehavior(),
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,

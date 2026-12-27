@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/feed_ranker.dart';
 import '../data/feed_repository.dart';
+import '../data/http_feed_repository.dart';
 import '../data/player_pool.dart';
 import '../models/feed_topic.dart';
 import '../models/video_item.dart';
@@ -36,7 +39,10 @@ class FeedScreen extends StatefulWidget {
 }
 
 class _FeedScreenState extends State<FeedScreen> {
+  static const Duration _wheelCooldown = Duration(milliseconds: 320);
+
   late final FeedRepository _repository;
+  late final bool _ownsRepository;
   late final PlayerPool _playerPool;
   late final bool _ownsPlayerPool;
   late final List<FeedTopic> _topics;
@@ -58,12 +64,20 @@ class _FeedScreenState extends State<FeedScreen> {
 
   int _currentIndex = 0;
   bool _isPaused = false;
-  bool _isMuted = false;
+  // Browsers block unmuted autoplay until a user gesture, so start muted on web.
+  bool _isMuted = kIsWeb;
+  DateTime? _lastWheelSwitchAt;
 
   @override
   void initState() {
     super.initState();
-    _repository = widget.repository ?? MockFeedRepository();
+    if (widget.repository != null) {
+      _repository = widget.repository!;
+      _ownsRepository = false;
+    } else {
+      _repository = HttpFeedRepository.fromEnvironment();
+      _ownsRepository = true;
+    }
     _topics = (widget.topics != null && widget.topics!.isNotEmpty)
         ? List<FeedTopic>.unmodifiable(widget.topics!)
         : TopicCatalog.defaultTopics;
@@ -83,6 +97,9 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   void dispose() {
+    if (_ownsRepository && _repository is HttpFeedRepository) {
+      _repository.close();
+    }
     if (_ownsPlayerPool) {
       _playerPool.dispose();
     }
@@ -254,6 +271,25 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final double dy = event.scrollDelta.dy;
+    if (dy.abs() < 12) return;
+
+    final DateTime now = DateTime.now();
+    if (_lastWheelSwitchAt != null &&
+        now.difference(_lastWheelSwitchAt!) < _wheelCooldown) {
+      return;
+    }
+
+    _lastWheelSwitchAt = now;
+    if (dy > 0) {
+      _goToPage(_currentIndex + 1);
+    } else {
+      _goToPage(_currentIndex - 1);
+    }
+  }
+
   Widget _buildFeedContent() {
     if (_activeVideos.isEmpty && _isLoading) {
       return const Center(
@@ -294,28 +330,31 @@ class _FeedScreenState extends State<FeedScreen> {
       );
     }
 
-    return PageView.builder(
-      controller: _pageController,
-      scrollDirection: Axis.vertical,
-      itemCount: _activeVideos.length,
-      onPageChanged: _onPageChanged,
-      itemBuilder: (BuildContext context, int index) {
-        final VideoItem item = _activeVideos[index];
-        final bool isActive = index == _currentIndex;
-        return VideoCard(
-          key: ValueKey<String>('${_selectedTopic.id}:${item.id}'),
-          item: item,
-          controller: _playerPool.controllerFor(item.id),
-          isActive: isActive,
-          isPaused: isActive ? _isPaused : true,
-          isMuted: _isMuted,
-          isLiked: _likedIds.contains(item.id),
-          onTogglePlayPause: _togglePlayPause,
-          onToggleLike: () => _toggleLike(item.id),
-          onDoubleTapLike: () => _likeOnly(item.id),
-          onToggleMute: _toggleMute,
-        );
-      },
+    return Listener(
+      onPointerSignal: _handlePointerSignal,
+      child: PageView.builder(
+        controller: _pageController,
+        scrollDirection: Axis.vertical,
+        itemCount: _activeVideos.length,
+        onPageChanged: _onPageChanged,
+        itemBuilder: (BuildContext context, int index) {
+          final VideoItem item = _activeVideos[index];
+          final bool isActive = index == _currentIndex;
+          return VideoCard(
+            key: ValueKey<String>('${_selectedTopic.id}:${item.id}'),
+            item: item,
+            controller: _playerPool.controllerFor(item.id),
+            isActive: isActive,
+            isPaused: isActive ? _isPaused : true,
+            isMuted: _isMuted,
+            isLiked: _likedIds.contains(item.id),
+            onTogglePlayPause: _togglePlayPause,
+            onToggleLike: () => _toggleLike(item.id),
+            onDoubleTapLike: () => _likeOnly(item.id),
+            onToggleMute: _toggleMute,
+          );
+        },
+      ),
     );
   }
 

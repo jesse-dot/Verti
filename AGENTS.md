@@ -1,7 +1,7 @@
 # Verti — Agent & Repository Conventions
 
 ## Stack
-- **Framework**: Flutter (cross-platform: Windows, macOS, Linux, iOS, Android)
+- **Framework**: Flutter (cross-platform: Windows, macOS, Linux, iOS, Android, Web)
 - **Media Playback**: `media_kit` (`media_kit`, `media_kit_video`, `media_kit_libs_video`)
 - **Language**: Dart
 
@@ -18,12 +18,13 @@ Workers must not modify files outside their assigned directory slice.
 The following files and directories are **single-owner** and must only be modified by a designated coordinator/owner (never concurrently by parallel workers):
 - `pubspec.yaml`
 - `pubspec.lock`
-- Native platform runner folders:
+- Native & web platform runner folders:
   - `android/`
   - `ios/`
   - `windows/`
   - `macos/`
   - `linux/`
+  - `web/`
 
 Keep `pubspec.yaml` minimal and avoid modifying generated native platform runner files unless explicitly required by a platform integration task. Do not commit large binary media files to the repository.
 
