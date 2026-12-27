@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/account_controller.dart';
 import '../data/api_client.dart';
+import 'onboarding_screen.dart';
 
-/// Login / register form. Pops with `true` on success.
+/// Login / register form. Pops with `true` on success (after first-time setup
+/// for newly created accounts).
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.controller});
 
@@ -55,9 +57,15 @@ class _AuthScreenState extends State<AuthScreen> {
       if (_registering) {
         await widget.controller.register(name, _password.text,
             displayName: _displayName.text.trim());
-      } else {
-        await widget.controller.login(name, _password.text);
+        if (!mounted) return;
+        await Navigator.of(context).pushReplacement<bool, bool>(
+          MaterialPageRoute<bool>(
+            builder: (_) => OnboardingScreen(controller: widget.controller),
+          ),
+        );
+        return;
       }
+      await widget.controller.login(name, _password.text);
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);

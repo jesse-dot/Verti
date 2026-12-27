@@ -67,4 +67,53 @@ class AccountController extends ChangeNotifier {
     _session = AuthSession(token: current.token, user: updated);
     notifyListeners();
   }
+
+  Future<void> completeOnboarding({
+    required List<String> topics,
+    List<String> followUsernames = const <String>[],
+  }) async {
+    final AuthSession? current = _session;
+    if (current == null) return;
+    final UserProfile updated = await repository.completeOnboarding(
+      topics: topics,
+      followUsernames: followUsernames,
+    );
+    _session = AuthSession(token: current.token, user: updated);
+    notifyListeners();
+  }
+
+  bool isFollowing(String username) {
+    final UserProfile? me = user;
+    if (me == null) return false;
+    final String key = username.toLowerCase();
+    return me.following.any((String f) => f.toLowerCase() == key);
+  }
+
+  Future<void> toggleFollow(String username) async {
+    final AuthSession? current = _session;
+    if (current == null) return;
+    final bool alreadyFollowing = isFollowing(username);
+    if (alreadyFollowing) {
+      await repository.unfollowCreator(username);
+      final String key = username.toLowerCase();
+      _session = AuthSession(
+        token: current.token,
+        user: current.user.copyWith(
+          following: current.user.following
+              .where((String f) => f.toLowerCase() != key)
+              .toList(growable: false),
+        ),
+      );
+    } else {
+      await repository.followCreator(username);
+      _session = AuthSession(
+        token: current.token,
+        user: current.user.copyWith(
+          following: List<String>.unmodifiable(
+              <String>[...current.user.following, username]),
+        ),
+      );
+    }
+    notifyListeners();
+  }
 }

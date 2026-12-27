@@ -6,6 +6,7 @@ import 'package:verti/data/account_controller.dart';
 import 'package:verti/data/account_repository.dart';
 import 'package:verti/data/upload_picker.dart';
 import 'package:verti/screens/auth_screen.dart';
+import 'package:verti/screens/onboarding_screen.dart';
 import 'package:verti/screens/profile_screen.dart';
 import 'package:verti/screens/upload_screen.dart';
 
@@ -46,7 +47,8 @@ void main() {
     expect(c.isSignedIn, isFalse);
   });
 
-  testWidgets('AuthScreen registers a new account', (tester) async {
+  testWidgets('AuthScreen registers and launches first-time OnboardingScreen',
+      (tester) async {
     final AccountController c = AccountController(MockAccountRepository());
     await tester.pumpWidget(_wrap(Builder(
       builder: (BuildContext context) => TextButton(
@@ -63,8 +65,64 @@ void main() {
     await tester.enterText(find.byKey(const Key('auth_password')), 'password123');
     await tester.tap(find.byKey(const Key('auth_submit')));
     await tester.pumpAndSettle();
+
     expect(c.isSignedIn, isTrue);
     expect(find.byType(AuthScreen), findsNothing);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+
+    // Step 1: pick Rodeo topic, then advance to Step 2.
+    await tester.tap(find.byKey(const Key('onboarding_topic_rodeo')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('onboarding_next')));
+    await tester.pumpAndSettle();
+
+    // Step 2: 3 rodeo creators are suggested; follow one and finish.
+    expect(find.text('Creators to follow'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_creator_bull_arena_live')),
+        findsOneWidget);
+    expect(find.byKey(const Key('onboarding_creator_arena_chutes')),
+        findsOneWidget);
+    expect(find.byKey(const Key('onboarding_creator_bucking_chute_tv')),
+        findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('onboarding_follow_bull_arena_live')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('onboarding_finish')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(c.user!.onboardingCompleted, isTrue);
+    expect(c.user!.preferredTopics, <String>['rodeo']);
+    expect(c.user!.following, <String>['bull_arena_live']);
+  });
+
+  testWidgets('OnboardingScreen back button lets user change topics and refresh creators',
+      (tester) async {
+    final AccountController c = AccountController(MockAccountRepository());
+    await c.register('alice', 'password123');
+
+    await tester.pumpWidget(_wrap(OnboardingScreen(controller: c)));
+    await tester.tap(find.byKey(const Key('onboarding_topic_rodeo')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('onboarding_next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('onboarding_creator_bull_arena_live')),
+        findsOneWidget);
+
+    // Go back, switch to fursuits, and verify creator suggestions update.
+    await tester.tap(find.byKey(const Key('onboarding_back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding_topic_rodeo')));
+    await tester.tap(find.byKey(const Key('onboarding_topic_fursuits')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('onboarding_next')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('onboarding_creator_neon_paws')), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_creator_fluff_workshop')),
+        findsOneWidget);
+    expect(find.byKey(const Key('onboarding_creator_pawcraft_studio')),
+        findsOneWidget);
   });
 
   testWidgets('AuthScreen shows server errors', (tester) async {

@@ -46,6 +46,10 @@ class UserProfile {
     this.totalLikes = 0,
     this.totalSaves = 0,
     this.badges = const <UserBadge>[],
+    this.preferredTopics = const <String>[],
+    this.following = const <String>[],
+    this.followerCount = 0,
+    this.onboardingCompleted = false,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
@@ -64,6 +68,15 @@ class UserProfile {
         badges: ((json['badges'] as List<dynamic>?) ?? const <dynamic>[])
             .map((dynamic b) => UserBadge.fromJson(b as Map<String, dynamic>))
             .toList(growable: false),
+        preferredTopics:
+            ((json['preferredTopics'] as List<dynamic>?) ?? const <dynamic>[])
+                .map((dynamic t) => t.toString())
+                .toList(growable: false),
+        following: ((json['following'] as List<dynamic>?) ?? const <dynamic>[])
+            .map((dynamic u) => u.toString())
+            .toList(growable: false),
+        followerCount: (json['followerCount'] as num?)?.toInt() ?? 0,
+        onboardingCompleted: (json['onboardingCompleted'] as bool?) ?? false,
       );
 
   final String id;
@@ -76,8 +89,20 @@ class UserProfile {
   final int totalLikes;
   final int totalSaves;
   final List<UserBadge> badges;
+  final List<String> preferredTopics;
+  final List<String> following;
+  final int followerCount;
+  final bool onboardingCompleted;
 
-  UserProfile copyWith({String? displayName, String? bio}) => UserProfile(
+  UserProfile copyWith({
+    String? displayName,
+    String? bio,
+    List<String>? preferredTopics,
+    List<String>? following,
+    int? followerCount,
+    bool? onboardingCompleted,
+  }) =>
+      UserProfile(
         id: id,
         username: username,
         displayName: displayName ?? this.displayName,
@@ -88,6 +113,10 @@ class UserProfile {
         totalLikes: totalLikes,
         totalSaves: totalSaves,
         badges: badges,
+        preferredTopics: preferredTopics ?? this.preferredTopics,
+        following: following ?? this.following,
+        followerCount: followerCount ?? this.followerCount,
+        onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -101,6 +130,55 @@ class UserProfile {
         'totalLikes': totalLikes,
         'totalSaves': totalSaves,
         'badges': badges.map((UserBadge b) => b.toJson()).toList(),
+        'preferredTopics': preferredTopics,
+        'following': following,
+        'followerCount': followerCount,
+        'onboardingCompleted': onboardingCompleted,
+      };
+}
+
+/// A creator suggested during new-account onboarding based on selected topics.
+class SuggestedCreator {
+  const SuggestedCreator({
+    required this.username,
+    required this.displayName,
+    this.bio = '',
+    this.topics = const <String>[],
+    this.followerCount = 0,
+    this.videoCount = 0,
+    this.isFollowing = false,
+  });
+
+  factory SuggestedCreator.fromJson(Map<String, dynamic> json) =>
+      SuggestedCreator(
+        username: json['username'] as String,
+        displayName: (json['displayName'] as String?) ??
+            json['username'] as String,
+        bio: (json['bio'] as String?) ?? '',
+        topics: ((json['topics'] as List<dynamic>?) ?? const <dynamic>[])
+            .map((dynamic t) => t.toString())
+            .toList(growable: false),
+        followerCount: (json['followerCount'] as num?)?.toInt() ?? 0,
+        videoCount: (json['videoCount'] as num?)?.toInt() ?? 0,
+        isFollowing: (json['isFollowing'] as bool?) ?? false,
+      );
+
+  final String username;
+  final String displayName;
+  final String bio;
+  final List<String> topics;
+  final int followerCount;
+  final int videoCount;
+  final bool isFollowing;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'username': username,
+        'displayName': displayName,
+        'bio': bio,
+        'topics': topics,
+        'followerCount': followerCount,
+        'videoCount': videoCount,
+        'isFollowing': isFollowing,
       };
 }
 

@@ -170,6 +170,99 @@ def user_stats(db: Database, user_id: str) -> dict[str, int]:
     return {"videoCount": int(row["c"]), "totalLikes": int(row["l"]), "totalSaves": int(row["s"])}
 
 
+def get_user_topics(db: Database, user_id: str) -> list[str]:
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT topic_id FROM user_topics WHERE user_id = ? ORDER BY rowid ASC",
+            (user_id,),
+        ).fetchall()
+    return [str(r["topic_id"]) for r in rows]
+
+
+def set_user_topics(db: Database, user_id: str, topics: list[str]) -> list[str]:
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for t in topics:
+        val = t.strip().lower()
+        if val and val not in seen:
+            seen.add(val)
+            cleaned.append(val)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM user_topics WHERE user_id = ?", (user_id,))
+        for topic_id in cleaned:
+            conn.execute(
+                "INSERT OR IGNORE INTO user_topics (user_id, topic_id) VALUES (?, ?)",
+                (user_id, topic_id),
+            )
+    return cleaned
+
+
+def follow_creator(db: Database, follower_id: str, creator_username: str) -> None:
+    target = creator_username.strip()
+    if not target:
+        return
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO user_follows (follower_id, creator_username, created_at)"
+            " VALUES (?, ?, ?)",
+            (follower_id, target, utc_now_iso()),
+        )
+
+
+def unfollow_creator(db: Database, follower_id: str, creator_username: str) -> None:
+    target = creator_username.strip()
+    if not target:
+        return
+    with db.connect() as conn:
+        conn.execute(
+            "DELETE FROM user_follows WHERE follower_id = ? AND creator_username = ?",
+            (follower_id, target),
+        )
+
+
+def list_following(db: Database, user_id: str) -> list[str]:
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT creator_username FROM user_follows WHERE follower_id = ?"
+            " ORDER BY created_at ASC, creator_username ASC",
+            (user_id,),
+        ).fetchall()
+    return [str(r["creator_username"]) for r in rows]
+
+
+def follower_count(db: Database, username: str) -> int:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM user_follows WHERE creator_username = ?",
+            (username,),
+        ).fetchone()
+    return int(row["c"]) if row else 0
+
+
+def complete_onboarding(
+    db: Database,
+    user_id: str,
+    *,
+    topics: list[str],
+    follow_usernames: list[str],
+) -> dict[str, Any]:
+    set_user_topics(db, user_id, topics)
+    me = get_user(db, user_id)
+    my_username = me["username"].lower() if me else ""
+    for name in follow_usernames:
+        cleaned = name.strip()
+        if cleaned and cleaned.lower() != my_username:
+            follow_creator(db, user_id, cleaned)
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE users SET onboarding_completed = 1 WHERE id = ?",
+            (user_id,),
+        )
+    updated = get_user(db, user_id)
+    assert updated is not None
+    return updated
+
+
 def _bearer(request: Request) -> str | None:
     header = request.headers.get("authorization", "")
     scheme, _, value = header.partition(" ")
@@ -178,9 +271,13 @@ def _bearer(request: Request) -> str | None:
     return None
 
 
-def get_current_user(request: Request) -> dict[str, Any]:
+def get_optional_user(request: Request) -> dict[str, Any] | None:
     token = _bearer(request)
-    user = get_user_by_token(request.app.state.db, token) if token else None
+    return get_user_by_token(request.app.state.db, token) if token else None
+
+
+def get_current_user(request: Request) -> dict[str, Any]:
+    user = get_optional_user(request)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -191,6 +288,7 @@ def get_current_user(request: Request) -> dict[str, Any]:
 
 
 CurrentUser = Depends(get_current_user)
+OptionalUser = Depends(get_optional_user)
 
 
 def request_token(request: Request) -> str | None:

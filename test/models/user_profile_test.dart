@@ -46,4 +46,42 @@ void main() {
     expect(s.token, 't');
     expect(s.user.username, 'bob');
   });
+
+  test('UserProfile round-trips preferredTopics, following, and onboardingCompleted',
+      () {
+    final UserProfile p = UserProfile.fromJson(<String, dynamic>{
+      'id': 'usr_2',
+      'username': 'maya',
+      'displayName': 'Maya',
+      'preferredTopics': <String>['rodeo', 'vr'],
+      'following': <String>['bull_arena_live', 'spatial_dev'],
+      'followerCount': 42,
+      'onboardingCompleted': true,
+    });
+    expect(p.preferredTopics, <String>['rodeo', 'vr']);
+    expect(p.following, <String>['bull_arena_live', 'spatial_dev']);
+    expect(p.followerCount, 42);
+    expect(p.onboardingCompleted, isTrue);
+
+    final UserProfile roundTripped = UserProfile.fromJson(p.toJson());
+    expect(roundTripped.preferredTopics, <String>['rodeo', 'vr']);
+    expect(roundTripped.following, <String>['bull_arena_live', 'spatial_dev']);
+    expect(roundTripped.onboardingCompleted, isTrue);
+  });
+
+  test('SuggestedCreator parses and serializes JSON', () {
+    final SuggestedCreator c = SuggestedCreator.fromJson(<String, dynamic>{
+      'username': 'bull_arena_live',
+      'displayName': 'Bull Arena Live',
+      'bio': 'Rodeo clips',
+      'topics': <String>['rodeo'],
+      'followerCount': 1240,
+      'videoCount': 18,
+      'isFollowing': true,
+    });
+    expect(c.username, 'bull_arena_live');
+    expect(c.topics, <String>['rodeo']);
+    expect(c.isFollowing, isTrue);
+    expect(SuggestedCreator.fromJson(c.toJson()).followerCount, 1240);
+  });
 }

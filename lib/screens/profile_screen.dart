@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/account_controller.dart';
 import '../data/api_client.dart';
 import '../data/feed_repository.dart';
+import '../models/feed_topic.dart';
 import '../models/user_profile.dart';
 import '../models/video_item.dart';
 import 'widgets/badge_chip.dart';
@@ -157,6 +158,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildBody(UserProfile p) {
+    final bool canFollow = widget.controller.isSignedIn && !_isMe;
+    final bool isFollowingUser = widget.controller.isFollowing(p.username);
     return ListView(
       padding: const EdgeInsets.all(20),
       children: <Widget>[
@@ -181,15 +184,78 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Text(p.bio,
                 key: const Key('profile_bio'), textAlign: TextAlign.center),
           ),
+        if (canFollow)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(
+              child: isFollowingUser
+                  ? OutlinedButton(
+                      key: const Key('profile_follow_toggle'),
+                      onPressed: () async {
+                        await widget.controller.toggleFollow(p.username);
+                        if (mounted) setState(() {});
+                      },
+                      child: const Text('Following'),
+                    )
+                  : FilledButton(
+                      key: const Key('profile_follow_toggle'),
+                      onPressed: () async {
+                        await widget.controller.toggleFollow(p.username);
+                        if (mounted) setState(() {});
+                      },
+                      child: const Text('Follow'),
+                    ),
+            ),
+          ),
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: <Widget>[
             _Stat(label: 'Clips', value: p.videoCount),
+            _Stat(label: 'Following', value: p.following.length),
             _Stat(label: 'Likes', value: p.totalLikes),
             _Stat(label: 'Saves', value: p.totalSaves),
           ],
         ),
+        if (p.preferredTopics.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 20),
+          Text('Topics', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            key: const Key('profile_topics'),
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final String topicId in p.preferredTopics)
+                Chip(label: Text(TopicCatalog.byId(topicId)?.shortLabel ?? topicId)),
+            ],
+          ),
+        ],
+        if (p.following.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 20),
+          Text('Following', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            key: const Key('profile_following'),
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final String creator in p.following)
+                ActionChip(
+                  avatar: const Icon(Icons.person, size: 16),
+                  label: Text('@$creator'),
+                  onPressed: () {
+                    Navigator.of(context).push<void>(MaterialPageRoute<void>(
+                      builder: (_) => ProfileScreen(
+                        controller: widget.controller,
+                        username: creator,
+                      ),
+                    ));
+                  },
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 20),
         Text('Badges', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),

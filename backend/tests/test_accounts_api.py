@@ -178,3 +178,83 @@ def test_legacy_db_migration_adds_owner_column(tmp_path: Path) -> None:
     with TestClient(app) as c:
         assert c.get("/feed").status_code == 200
         assert c.post("/auth/register", json={"username": "newbie", "password": "password123"}).status_code == 201
+
+
+def test_recommended_creators_returns_three_topic_matched_creators(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path)) as c:
+        res = c.get("/creators/recommended", params={"topics": "rodeo", "limit": 3})
+        assert res.status_code == 200
+        creators = res.json()["creators"]
+        assert len(creators) == 3
+        assert all("rodeo" in creator["topics"] for creator in creators)
+
+
+def test_recommended_creators_includes_db_authors_and_excludes_self(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path)) as c:
+        _, creator_auth = _register(c, "real_rodeo_star")
+        _upload(c, creator_auth, topics="rodeo", caption="Live arena clip")
+
+        _, new_user_auth = _register(c, "fresh_user")
+        res = c.get(
+            "/creators/recommended",
+            params={"topics": "rodeo", "limit": 3},
+            headers=new_user_auth,
+        )
+        assert res.status_code == 200
+        usernames = [creator["username"] for creator in res.json()["creators"]]
+        assert len(usernames) == 3
+        assert "real_rodeo_star" in usernames
+        assert "fresh_user" not in usernames
+
+        # Signed-in creator should not be recommended to themselves.
+        self_res = c.get(
+            "/creators/recommended",
+            params={"topics": "rodeo", "limit": 3},
+            headers=creator_auth,
+        )
+        assert "real_rodeo_star" not in [
+            creator["username"] for creator in self_res.json()["creators"]
+        ]
+
+
+def test_onboarding_and_follow_endpoints(tmp_path: Path) -> None:
+    with TestClient(_app(tmp_path)) as c:
+        body, auth = _register(c, "alice")
+        assert body["user"]["onboardingCompleted"] is False
+        assert body["user"]["preferredTopics"] == []
+        assert body["user"]["following"] == []
+
+        # Requires auth.
+        assert (
+            c.put("/users/me/onboarding", json={"topics": ["rodeo"]}).status_code == 401
+        )
+
+        # Complete onboarding with selected topics + followed creators.
+        done = c.put(
+            "/users/me/onboarding",
+            json={
+                "topics": ["rodeo", "vr"],
+                "follow_usernames": ["bull_arena_live", "spatial_dev", "alice"],
+            },
+            headers=auth,
+        )
+        assert done.status_code == 200
+        profile = done.json()
+        assert profile["onboardingCompleted"] is True
+        assert profile["preferredTopics"] == ["rodeo", "vr"]
+        assert profile["following"] == ["bull_arena_live", "spatial_dev"]
+        assert profile["followingCount"] == 2
+
+        # Persists on GET /users/me.
+        me = c.get("/users/me", headers=auth).json()
+        assert me["onboardingCompleted"] is True
+        assert me["preferredTopics"] == ["rodeo", "vr"]
+        assert me["following"] == ["bull_arena_live", "spatial_dev"]
+
+        # Follow and unfollow individual creators.
+        assert c.post("/users/alice/follow", headers=auth).status_code == 400
+        assert c.post("/users/neon_paws/follow", headers=auth).status_code == 200
+        assert "neon_paws" in c.get("/users/me", headers=auth).json()["following"]
+        assert c.delete("/users/neon_paws/follow", headers=auth).status_code == 200
+        assert "neon_paws" not in c.get("/users/me", headers=auth).json()["following"]
+

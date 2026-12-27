@@ -159,4 +159,84 @@ void main() {
             .repository,
         isA<HttpAccountRepository>());
   });
+
+  test('HttpAccountRepository fetches recommended creators and saves onboarding',
+      () async {
+    final List<http.Request> seen = <http.Request>[];
+    final ApiClient api = ApiClient(
+      baseUrl: 'http://host',
+      client: MockClient((http.Request r) async {
+        seen.add(r);
+        if (r.url.path == '/creators/recommended') {
+          expect(r.url.queryParameters, <String, String>{
+            'limit': '3',
+            'topics': 'rodeo,vr',
+          });
+          return _json(<String, dynamic>{
+            'creators': <dynamic>[
+              <String, dynamic>{
+                'username': 'bull_arena_live',
+                'displayName': 'Bull Arena Live',
+                'topics': <String>['rodeo'],
+              },
+            ],
+          });
+        }
+        if (r.url.path == '/users/me/onboarding') {
+          expect(r.method, 'PUT');
+          expect(jsonDecode(r.body), <String, dynamic>{
+            'topics': <String>['rodeo', 'vr'],
+            'follow_usernames': <String>['bull_arena_live'],
+          });
+          return _json(<String, dynamic>{
+            ..._user,
+            'preferredTopics': <String>['rodeo', 'vr'],
+            'following': <String>['bull_arena_live'],
+            'onboardingCompleted': true,
+          });
+        }
+        return _json(<String, dynamic>{'following': true});
+      }),
+    )..token = 'tok';
+
+    final HttpAccountRepository repo = HttpAccountRepository(api);
+    final creators = await repo.getRecommendedCreators(
+      topics: <String>['rodeo', 'vr'],
+      limit: 3,
+    );
+    expect(creators.single.username, 'bull_arena_live');
+
+    final updated = await repo.completeOnboarding(
+      topics: <String>['rodeo', 'vr'],
+      followUsernames: <String>['bull_arena_live'],
+    );
+    expect(updated.onboardingCompleted, isTrue);
+    expect(updated.preferredTopics, <String>['rodeo', 'vr']);
+    expect(updated.following, <String>['bull_arena_live']);
+  });
+
+  test('MockAccountRepository recommends 3 creators matching selected topics',
+      () async {
+    final AccountController c = AccountController(MockAccountRepository());
+    await c.register('alice', 'password123');
+
+    final rodeoCreators = await c.repository.getRecommendedCreators(
+      topics: <String>['rodeo'],
+      limit: 3,
+    );
+    expect(rodeoCreators, hasLength(3));
+    expect(rodeoCreators.every((creator) => creator.topics.contains('rodeo')),
+        isTrue);
+
+    await c.completeOnboarding(
+      topics: <String>['rodeo'],
+      followUsernames: <String>[rodeoCreators.first.username],
+    );
+    expect(c.user!.onboardingCompleted, isTrue);
+    expect(c.user!.preferredTopics, <String>['rodeo']);
+    expect(c.isFollowing(rodeoCreators.first.username), isTrue);
+
+    await c.toggleFollow(rodeoCreators.first.username);
+    expect(c.isFollowing(rodeoCreators.first.username), isFalse);
+  });
 }

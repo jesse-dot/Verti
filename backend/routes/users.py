@@ -8,9 +8,10 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from .. import accounts
-from ..accounts import CurrentUser, DuplicateUsername
+from ..accounts import CurrentUser, DuplicateUsername, OptionalUser
 from ..badges import BADGE_CATALOG, evaluate_badges, list_user_badges
 from ..db import Database
+from ..recommendations import recommend_creators
 
 router = APIRouter()
 
@@ -26,7 +27,13 @@ class ProfileUpdate(BaseModel):
     bio: str | None = Field(default=None, max_length=300)
 
 
+class OnboardingRequest(BaseModel):
+    topics: list[str] = Field(default_factory=list, max_length=20)
+    follow_usernames: list[str] = Field(default_factory=list, max_length=50)
+
+
 def profile_json(db: Database, user: dict[str, Any]) -> dict[str, Any]:
+    following = accounts.list_following(db, user["id"])
     return {
         "id": user["id"],
         "username": user["username"],
@@ -36,6 +43,11 @@ def profile_json(db: Database, user: dict[str, Any]) -> dict[str, Any]:
         "createdAt": user["created_at"],
         **accounts.user_stats(db, user["id"]),
         "badges": list_user_badges(db, user["id"]),
+        "preferredTopics": accounts.get_user_topics(db, user["id"]),
+        "following": following,
+        "followingCount": len(following),
+        "followerCount": accounts.follower_count(db, user["username"]),
+        "onboardingCompleted": bool(user.get("onboarding_completed", 0)),
     }
 
 
@@ -86,6 +98,64 @@ def update_me(
         db, user["id"], display_name=body.display_name, bio=body.bio
     )
     return profile_json(db, updated)
+
+
+@router.put("/users/me/onboarding")
+def complete_onboarding(
+    request: Request, body: OnboardingRequest, user: dict[str, Any] = CurrentUser
+) -> dict[str, Any]:
+    db: Database = request.app.state.db
+    updated = accounts.complete_onboarding(
+        db,
+        user["id"],
+        topics=body.topics,
+        follow_usernames=body.follow_usernames,
+    )
+    return profile_json(db, updated)
+
+
+@router.post("/users/{username}/follow")
+def follow_user(
+    request: Request, username: str, user: dict[str, Any] = CurrentUser
+) -> dict[str, Any]:
+    target = username.strip()
+    if not target:
+        raise HTTPException(status_code=422, detail="Username is required")
+    if target.lower() == user["username"].lower():
+        raise HTTPException(status_code=400, detail="Cannot follow yourself")
+    db: Database = request.app.state.db
+    accounts.follow_creator(db, user["id"], target)
+    return {"following": True, "username": target}
+
+
+@router.delete("/users/{username}/follow")
+def unfollow_user(
+    request: Request, username: str, user: dict[str, Any] = CurrentUser
+) -> dict[str, Any]:
+    target = username.strip()
+    db: Database = request.app.state.db
+    accounts.unfollow_creator(db, user["id"], target)
+    return {"following": False, "username": target}
+
+
+@router.get("/creators/recommended")
+def recommended_creators(
+    request: Request,
+    topics: str = Query(default=""),
+    limit: int = Query(default=3, ge=1, le=20),
+    user: dict[str, Any] | None = OptionalUser,
+) -> dict[str, Any]:
+    db: Database = request.app.state.db
+    topic_list = [t.strip() for t in topics.split(",") if t.strip()]
+    following = set(accounts.list_following(db, user["id"])) if user else set()
+    creators = recommend_creators(
+        db,
+        topics=topic_list,
+        limit=limit,
+        exclude_username=user["username"] if user else None,
+        following=following,
+    )
+    return {"creators": creators}
 
 
 @router.get("/users/{username}")

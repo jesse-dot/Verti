@@ -54,7 +54,8 @@ class _FeedScreenState extends State<FeedScreen> {
   late final bool _ownsRepository;
   late final PlayerPool _playerPool;
   late final bool _ownsPlayerPool;
-  late final List<FeedTopic> _topics;
+  late final List<FeedTopic> _baseTopics;
+  late List<FeedTopic> _topics;
 
   final PageController _pageController = PageController();
   final FocusNode _keyboardFocusNode = FocusNode();
@@ -87,9 +88,10 @@ class _FeedScreenState extends State<FeedScreen> {
       _repository = HttpFeedRepository.fromEnvironment();
       _ownsRepository = true;
     }
-    _topics = (widget.topics != null && widget.topics!.isNotEmpty)
+    _baseTopics = (widget.topics != null && widget.topics!.isNotEmpty)
         ? List<FeedTopic>.unmodifiable(widget.topics!)
         : TopicCatalog.defaultTopics;
+    _topics = _orderedTopics(widget.accounts?.user?.preferredTopics);
     _selectedTopic = _topics.first;
 
     if (widget.playerPool != null) {
@@ -102,6 +104,37 @@ class _FeedScreenState extends State<FeedScreen> {
     }
 
     _loadNextPage();
+  }
+
+  List<FeedTopic> _orderedTopics(List<String>? preferredIds) {
+    if (preferredIds == null || preferredIds.isEmpty) {
+      return _baseTopics;
+    }
+    final List<FeedTopic> preferred = <FeedTopic>[];
+    final Set<String> seen = <String>{};
+    for (final String id in preferredIds) {
+      for (final FeedTopic topic in _baseTopics) {
+        if (topic.id == id && seen.add(topic.id)) {
+          preferred.add(topic);
+        }
+      }
+    }
+    if (preferred.isEmpty) return _baseTopics;
+    final List<FeedTopic> rest = _baseTopics
+        .where((FeedTopic t) => !seen.contains(t.id))
+        .toList(growable: false);
+    return List<FeedTopic>.unmodifiable(<FeedTopic>[...preferred, ...rest]);
+  }
+
+  void _applyPreferredTopics() {
+    final List<String>? preferred = widget.accounts?.user?.preferredTopics;
+    final List<FeedTopic> ordered = _orderedTopics(preferred);
+    setState(() {
+      _topics = ordered;
+    });
+    if (preferred != null && preferred.isNotEmpty) {
+      _selectTopic(ordered.first);
+    }
   }
 
   @override
@@ -389,6 +422,9 @@ class _FeedScreenState extends State<FeedScreen> {
     await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
       builder: (_) => AuthScreen(controller: widget.accounts!),
     ));
+    if (mounted) {
+      _applyPreferredTopics();
+    }
   }
 
   Future<void> _openProfile() async {
@@ -398,6 +434,9 @@ class _FeedScreenState extends State<FeedScreen> {
       builder: (_) =>
           ProfileScreen(controller: widget.accounts!, username: name),
     ));
+    if (mounted && !widget.accounts!.isSignedIn) {
+      _applyPreferredTopics();
+    }
   }
 
   Future<void> _openUpload() async {

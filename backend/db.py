@@ -63,11 +63,29 @@ CREATE TABLE IF NOT EXISTS user_badges (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS user_topics (
+    user_id TEXT NOT NULL,
+    topic_id TEXT NOT NULL,
+    PRIMARY KEY (user_id, topic_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_follows (
+    follower_id TEXT NOT NULL,
+    creator_username TEXT NOT NULL COLLATE NOCASE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (follower_id, creator_username),
+    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_videos_published_at
     ON videos(published_at DESC, id ASC);
 
 CREATE INDEX IF NOT EXISTS idx_events_video_id
     ON events(video_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_user_follows_creator
+    ON user_follows(creator_username);
 """
 
 
@@ -107,6 +125,12 @@ class Database:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_videos_owner ON videos(owner_id)"
             )
+            # Migration: older databases lack users.onboarding_completed.
+            user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+            if "onboarding_completed" not in user_cols:
+                conn.execute(
+                    "ALTER TABLE users ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0"
+                )
 
     def insert_video(
         self,
